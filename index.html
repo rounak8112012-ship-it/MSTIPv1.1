@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes, viewport-fit=cover">
+    <title>Meghalaya Smart Map - Mobile Friendly | Offbeat Potential | Tourist Dashboard</title>
+    <!-- Leaflet CSS + JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <!-- Leaflet Routing Machine -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css" />
+    <script src="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.js"></script>
+    <!-- MarkerCluster -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
+    <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #eef4ea;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+        }
+        .header {
+            background: #1e3c2c;
+            color: white;
+            padding: 8px 12px;
+            text-align: center;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+            z-index: 10;
+            flex-shrink: 0;
+        }
+        .header h1 {
+            font-size: 1.1rem;
+            letter-spacing: 0.5px;
+        }
+        .header p {
+            font-size: 0.65rem;
+            opacity: 0.9;
+            white-space: nowrap;
+            overflow-x: auto;
+            overflow-y: hidden;
+        }
+        /* Mobile-first layout: sidebar becomes bottom sheet, map takes main area */
+        .map-container {
+            display: flex;
+            flex-direction: column;
+            flex: 1;
+            min-height: 0;
+            position: relative;
+        }
+        #map {
+            flex: 1;
+            width: 100%;
+            background: #d9e6d4;
+            z-index: 1;
+        }
+        /* Sidebar as collapsible bottom panel on mobile, but on desktop side panel */
+        .sidebar {
+            background: #fefaf0;
+            border-top: 3px solid #2c6e2c;
+            box-shadow: 0 -4px 15px rgba(0,0,0,0.1);
+            max-height: 45%;
+            overflow-y: auto;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            z-index: 2;
+            transition: max-height 0.2s ease;
+        }
+        /* For larger screens, sidebar becomes side panel */
+        @media (min-width: 768px) {
+            .map-container {
+                flex-direction: row;
+            }
+            #map {
+                flex: 3;
+                height: 100%;
+            }
+            .sidebar {
+                flex: 1;
+                max-height: 100%;
+                border-top: none;
+                border-left: 4px solid #2c6e2c;
+                overflow-y: auto;
+                padding: 16px;
+                gap: 16px;
+            }
+        }
+        .routing-panel, .nearby-panel, .legend-section, .offbeat-panel, .basemap-panel {
+            background: white;
+            border-radius: 16px;
+            padding: 10px;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+        }
+        .routing-panel h3, .nearby-panel h3, .legend-section h3, .offbeat-panel h3, .basemap-panel h3 {
+            margin-bottom: 8px;
+            color: #1e3c2c;
+            border-left: 3px solid #6f9e6f;
+            padding-left: 8px;
+            font-size: 0.9rem;
+        }
+        .btn {
+            background: #2c6e2c;
+            color: white;
+            border: none;
+            padding: 6px 12px;
+            border-radius: 40px;
+            cursor: pointer;
+            font-size: 0.7rem;
+            margin: 2px 2px 0 0;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .btn-danger { background: #b33b2c; }
+        .btn-secondary { background: #4a6a8b; }
+        .selected-point {
+            background: #e9f5e6;
+            padding: 6px;
+            border-radius: 12px;
+            margin: 5px 0;
+            font-size: 0.7rem;
+            border-left: 3px solid #2c6e2c;
+            word-break: break-word;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            margin-bottom: 5px;
+            gap: 8px;
+            font-size: 0.7rem;
+        }
+        .legend-icon { width: 26px; text-align: center; }
+        .nearby-item {
+            padding: 4px 6px;
+            margin: 3px 0;
+            background: #fef7e0;
+            border-radius: 10px;
+            font-size: 0.65rem;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            flex-wrap: wrap;
+        }
+        .route-status {
+            background: #fff4e0;
+            padding: 6px;
+            border-radius: 12px;
+            font-size: 0.65rem;
+            margin-top: 5px;
+        }
+        
+        /* Stacked panels (dashboard + attractiveness) - mobile bottom left */
+        .stacked-panels {
+            position: absolute;
+            bottom: 10px;
+            left: 10px;
+            right: 10px;
+            max-width: 320px;
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            pointer-events: none;
+        }
+        .dashboard-panel, .attractiveness-panel {
+            background: rgba(30, 60, 44, 0.95);
+            backdrop-filter: blur(12px);
+            border-radius: 16px;
+            padding: 8px 10px;
+            color: white;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+            border-left: 4px solid #ffd966;
+            pointer-events: auto;
+        }
+        .attractiveness-panel { border-left-color: #ffaa44; background: rgba(30, 45, 35, 0.95); }
+        .dashboard-header, .attract-header {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 4px;
+            font-size: 0.7rem;
+        }
+        .dashboard-spot-name, .attract-spot-name {
+            font-size: 0.65rem;
+            background: #00000066;
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 20px;
+            margin-bottom: 4px;
+        }
+        canvas#touristChart { max-height: 110px; width: 100%; background: #fffbf0; border-radius: 12px; padding: 4px; }
+        .rating-stars { font-size: 0.8rem; letter-spacing: 1px; }
+        .rating-item { background: rgba(0,0,0,0.4); border-radius: 12px; padding: 5px 6px; margin: 5px 0; font-size: 0.65rem; }
+        .star-gold { color: #ffc107; }
+        .star-grey { color: #6c757d; }
+        
+        /* Offbeat styling */
+        .offbeat-spot-item {
+            background: #e8f0e3;
+            border-radius: 12px;
+            padding: 6px;
+            margin-bottom: 6px;
+            cursor: pointer;
+            border-left: 3px solid #9b59b6;
+            font-size: 0.7rem;
+        }
+        .potential-score {
+            font-weight: bold;
+            background: #9b59b6;
+            color: white;
+            border-radius: 30px;
+            padding: 2px 8px;
+            font-size: 0.6rem;
+            margin-left: 5px;
+        }
+        .factor-badge {
+            font-size: 0.6rem;
+            background: #f0e6d2;
+            display: inline-block;
+            padding: 2px 6px;
+            border-radius: 20px;
+            margin: 2px;
+        }
+        .basemap-selector {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-top: 4px;
+        }
+        .basemap-btn {
+            background: #e0e0d0;
+            border: none;
+            padding: 4px 10px;
+            border-radius: 25px;
+            font-size: 0.65rem;
+            cursor: pointer;
+        }
+        .basemap-btn.active {
+            background: #2c6e2c;
+            color: white;
+        }
+        
+        /* Footer */
+        .footer {
+            background: #1e3c2c;
+            color: #e0e0c0;
+            text-align: center;
+            padding: 6px 10px;
+            font-size: 0.55rem;
+            border-top: 2px solid #ffd966;
+            flex-shrink: 0;
+            line-height: 1.3;
+        }
+        @media (max-width: 480px) {
+            .stacked-panels { max-width: 280px; bottom: 8px; left: 8px; }
+            .dashboard-header h4, .attract-header h4 { font-size: 0.65rem; }
+            .btn { padding: 4px 8px; font-size: 0.65rem; }
+        }
+        .leaflet-routing-container { max-height: 140px; overflow-y: auto; font-size: 10px; }
+    </style>
+</head>
+<body>
+<div class="header">
+    <h1><i class="fas fa-map-marked-alt"></i> Meghalaya Explorer | Offbeat + Dashboard</h1>
+    <p>Tap tourist spot → arrivals & rating | ⭐ Offbeat spots → potential | Switch basemaps</p>
+</div>
+<div class="map-container">
+    <div id="map"></div>
+    <div class="sidebar">
+        <div class="basemap-panel">
+            <h3><i class="fas fa-map"></i> Base Maps</h3>
+            <div class="basemap-selector">
+                <button id="btnGoogleHybrid" class="basemap-btn active"><i class="fab fa-google"></i> Hybrid</button>
+                <button id="btnTerrain3D" class="basemap-btn"><i class="fas fa-mountain"></i> 3D Terrain</button>
+                <button id="btnOSM" class="basemap-btn"><i class="fas fa-street-view"></i> OSM</button>
+                <button id="btnCarto" class="basemap-btn"><i class="fas fa-draw-polygon"></i> Carto</button>
+            </div>
+        </div>
+        <div class="routing-panel">
+            <h3><i class="fas fa-directions"></i> Routing</h3>
+            <div class="selected-point"><i class="fas fa-play-circle"></i> <strong>Source:</strong> <span id="sourceName">Not set</span></div>
+            <div class="selected-point"><i class="fas fa-flag-checkered"></i> <strong>Destination:</strong> <span id="destName">Not set</span></div>
+            <div>
+                <button id="setSourceBtn" class="btn"><i class="fas fa-map-marker-alt"></i> Set Source</button>
+                <button id="setDestBtn" class="btn"><i class="fas fa-location-dot"></i> Set Dest</button>
+                <button id="clearRouteBtn" class="btn btn-danger"><i class="fas fa-trash-alt"></i> Clear</button>
+                <button id="resetSelectionsBtn" class="btn btn-secondary"><i class="fas fa-eraser"></i> Reset</button>
+            </div>
+            <div class="route-status" id="routeInfo">💡 Tap marker or map → set source/destination.</div>
+        </div>
+        <div class="offbeat-panel">
+            <h3><i class="fas fa-star-of-life"></i> Offbeat Potential Spots</h3>
+            <div id="offbeatList" style="max-height: 160px; overflow-y: auto;"></div>
+            <div id="offbeatDetail" style="margin-top: 8px; background: #f4f0e6; border-radius: 14px; padding: 6px; font-size:0.7rem;">
+                <i class="fas fa-info-circle"></i> Tap ⭐ spot to see potential score & factors.
+            </div>
+        </div>
+        <div class="nearby-panel">
+            <h3><i class="fas fa-building"></i> Nearby (15km)</h3>
+            <div id="nearbyContent" style="max-height: 140px; overflow-y: auto;">
+                <i class="fas fa-info-circle"></i> Tap a <strong>Tourist Spot</strong> (🏔️) to see nearby hotels, civic & transport.
+            </div>
+        </div>
+        <div class="legend-section">
+            <h3><i class="fas fa-layer-group"></i> Legend</h3>
+            <div class="legend-item"><div class="legend-icon"><i class="fas fa-mountain" style="color:#d45d2b;"></i></div><div>Tourist Spots (tap for data)</div></div>
+            <div class="legend-item"><div class="legend-icon"><i class="fas fa-star" style="color:#9b59b6;"></i></div><div>Offbeat Potential ⭐</div></div>
+            <div class="legend-item"><div class="legend-icon"><i class="fas fa-hotel" style="color:#2c7da0;"></i></div><div>Hotels</div></div>
+            <div class="legend-item"><div class="legend-icon"><i class="fas fa-hospital" style="color:#c44536;"></i></div><div>Civic</div></div>
+            <div class="legend-item"><div class="legend-icon"><i class="fas fa-bus" style="color:#3a6b4b;"></i></div><div>Bus/Train/Airport</div></div>
+        </div>
+    </div>
+</div>
+
+<!-- Dashboard & Attractiveness Panels (lower left) -->
+<div class="stacked-panels">
+    <div class="dashboard-panel">
+        <div class="dashboard-header"><h4><i class="fas fa-chart-simple"></i> Tourist Arrivals</h4><i class="fas fa-chart-column"></i></div>
+        <div id="dashboardSpotName" class="dashboard-spot-name">🏔️ Tap a spot</div>
+        <canvas id="touristChart" width="280" height="110"></canvas>
+        <div style="font-size:0.55rem; text-align:center;">Meghalaya Tourism estimates</div>
+    </div>
+    <div class="attractiveness-panel">
+        <div class="attract-header"><h4><i class="fas fa-star-of-life"></i> Attractiveness (1-5)</h4><i class="fas fa-chart-simple"></i></div>
+        <div id="attractSpotName" class="attract-spot-name">🏔️ Tap tourist spot</div>
+        <div id="attractRatings">
+            <div class="rating-item"><i class="fas fa-users"></i> <strong>Domestic:</strong> <span id="domesticRating">--</span> <span id="domesticStars"></span><br><span id="domesticFactors" style="font-size:0.6rem;"></span></div>
+            <div class="rating-item"><i class="fas fa-globe"></i> <strong>International:</strong> <span id="intlRating">--</span> <span id="intlStars"></span><br><span id="intlFactors" style="font-size:0.6rem;"></span></div>
+        </div>
+    </div>
+</div>
+
+<div class="footer">
+    <i class="fas fa-users"></i> <strong>Prepared by:</strong> Apdaphisha Wriang, Iainehshisha Blah, Mervin Chyne, Peterpaul Kharlyngdoh, Shaipyrkhat Thabah, Rapborlang Suting and Shan Ram (4th Semester, Dept. of ESRS, JIS University) | <i class="fas fa-chalkboard-user"></i> <strong>Guide:</strong> Dr. Ratnadeep Ray (Asst. Prof., ESRS, JIS University)
+</div>
+
+<script>
+    // ---------- MAP ----------
+    const map = L.map('map').setView([25.55, 91.45], 8.2);
+    
+    // Base Maps
+    const googleHybrid = L.tileLayer('https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', { attribution: 'Google', subdomains: ['mt0','mt1','mt2','mt3'], maxZoom: 20 });
+    const terrain3D = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { attribution: 'OpenTopoMap', maxZoom: 17 });
+    const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: 'OSM', maxZoom: 19 });
+    const cartoLight = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', { attribution: 'CartoDB', subdomains: 'abcd' });
+    googleHybrid.addTo(map);
+    
+    function switchBase(active) {
+        map.removeLayer(googleHybrid); map.removeLayer(terrain3D); map.removeLayer(osm); map.removeLayer(cartoLight);
+        if(active === 'google') googleHybrid.addTo(map);
+        else if(active === 'terrain') terrain3D.addTo(map);
+        else if(active === 'osm') osm.addTo(map);
+        else cartoLight.addTo(map);
+    }
+    document.getElementById('btnGoogleHybrid').onclick = () => { switchBase('google'); updateActive('btnGoogleHybrid'); };
+    document.getElementById('btnTerrain3D').onclick = () => { switchBase('terrain'); updateActive('btnTerrain3D'); };
+    document.getElementById('btnOSM').onclick = () => { switchBase('osm'); updateActive('btnOSM'); };
+    document.getElementById('btnCarto').onclick = () => { switchBase('carto'); updateActive('btnCarto'); };
+    function updateActive(id) { ['btnGoogleHybrid','btnTerrain3D','btnOSM','btnCarto'].forEach(btnId => { document.getElementById(btnId).classList.remove('active'); }); document.getElementById(id).classList.add('active'); }
+    
+    // Data
+    const offbeatSpots = [
+        { name: "Nongriat Village (Double Decker Bridge)", lat: 25.2429, lng: 91.7417, potential: 5, factors: "Natural Beauty, Unique Bio-Engineering, UNESCO potential, Eco-tourism hotspot, Trekking Adventure." },
+        { name: "Jarain Pitcher Plant Lake", lat: 25.3981, lng: 92.3189, potential: 4.5, factors: "Ecological Importance (Carnivorous Plants), Rare Ecosystem, Limestone Terrain, Wildlife." },
+        { name: "Ranikor & Baghmara Caves", lat: 25.1888, lng: 90.6003, potential: 4, factors: "Speleology, Underground rivers, Remote Tribal Culture, Unexplored Caves." },
+        { name: "Siju Bird Sanctuary & Cave", lat: 25.3512, lng: 90.6834, potential: 4.5, factors: "Biodiversity Hotspot, Bat Caves, Rare Birds, Eco-tourism Potential." },
+        { name: "Mawsynram Eco Caves", lat: 25.3009, lng: 91.5767, potential: 4, factors: "Wettest place, Cave exploration, Adventure tourism, Local Khasi traditions." },
+        { name: "Phe Phe Falls", lat: 25.2567, lng: 92.3876, potential: 4, factors: "Offbeat Waterfall, Pristine Forest, Local Legends, Photography." },
+        { name: "Nongkhyllem Wildlife Sanctuary", lat: 25.8102, lng: 91.3387, potential: 3.5, factors: "Rich Avifauna, Elephant Corridor, Lesser-known." },
+        { name: "Tura Peak & Rongbang Dare", lat: 25.5175, lng: 90.2284, potential: 3.5, factors: "Garo Hills Panorama, Cultural Heritage, Sacred Groves." },
+        { name: "Rambrai Trek", lat: 25.7301, lng: 91.4892, potential: 4, factors: "Ridge Trekking, Suspension Bridge, Breathtaking Valleys." },
+        { name: "Larnai Megaliths", lat: 25.4942, lng: 92.1356, potential: 3.5, factors: "Megalithic Culture, Archaeological Interest." }
+    ];
+    const touristSpots = [
+        { name: "Cherrapunji (Sohra)", lat: 25.3006, lng: 91.6966, desc: "Living root bridges" },{ name: "Mawsynram", lat: 25.3009, lng: 91.5767, desc: "Wettest place" },{ name: "Dawki River", lat: 25.1905, lng: 92.0302, desc: "Crystal clear" },{ name: "Shillong Peak", lat: 25.5469, lng: 91.8767, desc: "Panoramic view" },{ name: "Elephant Falls", lat: 25.5465, lng: 91.8158, desc: "Waterfall" },{ name: "Nohkalikai Falls", lat: 25.2765, lng: 91.6853, desc: "Tallest plunge" },{ name: "Double Decker Root Bridge", lat: 25.2429, lng: 91.7417, desc: "UNESCO" },{ name: "Mawphlang Sacred Forest", lat: 25.4383, lng: 91.7647, desc: "Sacred grove" },{ name: "Krang Suri Falls", lat: 25.4437, lng: 92.1565, desc: "Turquoise pool" },{ name: "Balpakram NP", lat: 25.3661, lng: 90.8028, desc: "Wilderness" },{ name: "Laitlum Canyons", lat: 25.6047, lng: 91.8724, desc: "Ridge" },{ name: "Mawsmai Cave", lat: 25.2814, lng: 91.6986, desc: "Limestone" }
+    ];
+    const attractivenessData = {
+        "Cherrapunji (Sohra)": { domestic: 5, domesticFactors: "Iconic waterfalls, living root bridges", intl: 5, intlFactors: "Global fame, unique root bridges" },
+        "Mawsynram": { domestic: 4, domesticFactors: "Record rainfall", intl: 4.5, intlFactors: "World record precipitation" },
+        "Dawki River": { domestic: 5, domesticFactors: "Transparent water, boating", intl: 4.5, intlFactors: "Crystal-clear, Instagram fame" },
+        "Shillong Peak": { domestic: 4, domesticFactors: "Panoramic view", intl: 3.5, intlFactors: "Good viewpoint" },
+        "Elephant Falls": { domestic: 4, domesticFactors: "Close to Shillong", intl: 3, intlFactors: "Pleasant" },
+        "Nohkalikai Falls": { domestic: 5, domesticFactors: "India's tallest plunge", intl: 5, intlFactors: "Globally recognized" },
+        "Double Decker Root Bridge": { domestic: 5, domesticFactors: "UNESCO contender", intl: 5, intlFactors: "World-famous" },
+        "Mawphlang Sacred Forest": { domestic: 3.5, domesticFactors: "Cultural significance", intl: 4, intlFactors: "Anthropologists" },
+        "Krang Suri Falls": { domestic: 4.5, domesticFactors: "Turquoise waters", intl: 4, intlFactors: "Hidden gem" },
+        "Balpakram NP": { domestic: 3, domesticFactors: "Remote wildlife", intl: 3.5, intlFactors: "Offbeat" },
+        "Laitlum Canyons": { domestic: 4, domesticFactors: "Breathtaking", intl: 3.5, intlFactors: "Emerging" },
+        "Mawsmai Cave": { domestic: 4, domesticFactors: "Easily accessible", intl: 3, intlFactors: "Moderate" }
+    };
+    const touristArrivalData = {
+        "Cherrapunji (Sohra)": { domestic: 185000, international: 42000 }, "Mawsynram": { domestic: 78000, international: 8500 }, "Dawki River": { domestic: 210000, international: 31500 },
+        "Shillong Peak": { domestic: 305000, international: 52000 }, "Elephant Falls": { domestic: 168000, international: 22000 }, "Nohkalikai Falls": { domestic: 196000, international: 38000 },
+        "Double Decker Root Bridge": { domestic: 95000, international: 28000 }, "Mawphlang Sacred Forest": { domestic: 52000, international: 7800 }, "Krang Suri Falls": { domestic: 88000, international: 9400 },
+        "Balpakram NP": { domestic: 27000, international: 3200 }, "Laitlum Canyons": { domestic: 66000, international: 10500 }, "Mawsmai Cave": { domestic: 112000, international: 14500 }
+    };
+    
+    function renderStars(rating) {
+        let full=Math.floor(rating), half=(rating%1)>=0.5?1:0, stars="";
+        for(let i=0;i<full;i++) stars+="<i class='fas fa-star star-gold'></i>";
+        if(half) stars+="<i class='fas fa-star-half-alt star-gold'></i>";
+        for(let i=0;i<5-full-half;i++) stars+="<i class='far fa-star star-grey'></i>";
+        return stars;
+    }
+    let touristChart=null;
+    function renderDashboard(name) {
+        let d=touristArrivalData[name];
+        if(!d){ document.getElementById('dashboardSpotName').innerHTML=`🏔️ ${name}`; if(touristChart) touristChart.data.datasets[0].data=[0,0]; touristChart?.update(); return; }
+        document.getElementById('dashboardSpotName').innerHTML=`🏔️ ${name}`;
+        if(touristChart){ touristChart.data.datasets[0].data=[d.domestic, d.international]; touristChart.update(); }
+        else{
+            const ctx=document.getElementById('touristChart').getContext('2d');
+            touristChart=new Chart(ctx,{type:'bar',data:{labels:['Domestic','International'],datasets:[{label:'Visitors',data:[d.domestic,d.international],backgroundColor:['#2c7da0','#d45d2b']}]},options:{responsive:true,maintainAspectRatio:true,plugins:{legend:{position:'top',labels:{font:{size:8}}}},scales:{y:{ticks:{callback:v=>v/1000+'k',font:{size:7}}}}}});
+        }
+    }
+    function renderAttractiveness(name){
+        let a=attractivenessData[name];
+        if(!a) return;
+        document.getElementById('attractSpotName').innerHTML=`🏔️ ${name}`;
+        document.getElementById('domesticRating').innerHTML=`${a.domestic}/5`; document.getElementById('domesticStars').innerHTML=renderStars(a.domestic);
+        document.getElementById('domesticFactors').innerHTML=`<i class="fas fa-list-ul"></i> ${a.domesticFactors}`;
+        document.getElementById('intlRating').innerHTML=`${a.intl}/5`; document.getElementById('intlStars').innerHTML=renderStars(a.intl);
+        document.getElementById('intlFactors').innerHTML=`<i class="fas fa-globe"></i> ${a.intlFactors}`;
+    }
+    
+    // Markers
+    function createIcon(html,bg,sz=28){ return L.divIcon({html:`<div style="background:${bg};width:${sz}px;height:${sz}px;display:flex;align-items:center;justify-content:center;border-radius:50%;box-shadow:0 1px 4px rgba(0,0,0,0.3);border:2px solid white;">${html}</div>`,iconSize:[sz,sz],popupAnchor:[0,-10]}); }
+    const tIcon=createIcon('<i class="fas fa-mountain" style="color:white;font-size:0.9rem;"></i>','#d45d2b',28);
+    const offIcon=createIcon('<i class="fas fa-star" style="color:white;font-size:0.8rem;"></i>','#9b59b6',26);
+    const hIcon=createIcon('<i class="fas fa-hotel" style="color:white;"></i>','#2c7da0',24);
+    const cIcon=createIcon('<i class="fas fa-hospital" style="color:white;"></i>','#c44536',24);
+    const bIcon=createIcon('<i class="fas fa-bus" style="color:white;"></i>','#3a6b4b',24);
+    const trIcon=createIcon('<i class="fas fa-train" style="color:white;"></i>','#5e3a1c',24);
+    const aIcon=createIcon('<i class="fas fa-plane" style="color:white;"></i>','#2f6b9f',24);
+    
+    const hotels=[{name:"Ri Kynjai Resort",lat:25.6712,lng:91.9019},{name:"Hotel Centre Point",lat:25.5769,lng:91.8946},{name:"Vivanta",lat:25.5602,lng:91.8861},{name:"Cherrapunji Resort",lat:25.2838,lng:91.7125}];
+    const civic=[{name:"Shillong Civil Hospital",lat:25.5721,lng:91.8888},{name:"NEIGRIHMS",lat:25.5574,lng:91.8692},{name:"Tura Hospital",lat:25.5147,lng:90.2075}];
+    const transport=[{name:"Shillong ISBT",lat:25.5813,lng:91.8969,type:"bus"},{name:"Mendipathar Railway",lat:25.8256,lng:90.6094,type:"train"},{name:"Shillong Airport",lat:25.7023,lng:91.9782,type:"airport"}];
+    
+    let allMarkers={tourist:[],offbeat:[],hotels:[],civic:[],transport:[]};
+    const tGroup=L.markerClusterGroup(), offGroup=L.markerClusterGroup(), hGroup=L.markerClusterGroup(), cGroup=L.markerClusterGroup(), trGroup=L.markerClusterGroup();
+    
+    function addMarker(group,lat,lng,name,category,icon,store,extra=null){
+        let m=L.marker([lat,lng],{icon});
+        m.bindPopup(`<b>${category}: ${name}</b>`);
+        m.properties={name,lat,lng,category,extra};
+        m.on('click',()=>{
+            window.lastClick={lat,lng,name};
+            updateSel();
+            if(category==='Tourist Spot'){ renderDashboard(name); renderAttractiveness(name); findNearby(lat,lng,name); }
+            else if(category==='Offbeat') showOffbeatDetail(name,extra);
+        });
+        group.addLayer(m); store.push(m);
+    }
+    touristSpots.forEach(s=>addMarker(tGroup,s.lat,s.lng,s.name,'Tourist Spot',tIcon,allMarkers.tourist));
+    offbeatSpots.forEach(o=>addMarker(offGroup,o.lat,o.lng,o.name,'Offbeat',offIcon,allMarkers.offbeat,o));
+    hotels.forEach(h=>addMarker(hGroup,h.lat,h.lng,h.name,'Hotel',hIcon,allMarkers.hotels));
+    civic.forEach(c=>addMarker(cGroup,c.lat,c.lng,c.name,'Civic',cIcon,allMarkers.civic));
+    transport.forEach(t=>{ let ic = t.type==='bus'?bIcon:(t.type==='train'?trIcon:aIcon); addMarker(trGroup,t.lat,t.lng,t.name,'Transport',ic,allMarkers.transport); });
+    map.addLayer(tGroup); map.addLayer(offGroup); map.addLayer(hGroup); map.addLayer(cGroup); map.addLayer(trGroup);
+    L.control.layers(null,{"🏞️ Tourist":tGroup,"⭐ Offbeat":offGroup,"🏨 Hotels":hGroup,"🏥 Civic":cGroup,"🚍 Transport":trGroup},{collapsed:true,position:'topright'}).addTo(map);
+    
+    function showOffbeatDetail(name,data){
+        let factorsHtml=data.factors.split(',').map(f=>`<span class="factor-badge">✔️ ${f.trim()}</span>`).join('');
+        document.getElementById('offbeatDetail').innerHTML=`<div><strong>⭐ ${name}</strong> <span class="potential-score">Potential: ${data.potential}/5</span></div><div>${renderStars(data.potential)}</div><div>${factorsHtml}</div>`;
+    }
+    function buildOffbeatList(){
+        let html='';
+        offbeatSpots.forEach(s=>{ html+=`<div class="offbeat-spot-item" data-lat="${s.lat}" data-lng="${s.lng}" data-name="${s.name}"><i class="fas fa-star"></i> <strong>${s.name}</strong> <span class="potential-score">${s.potential}/5</span><br><small>${s.factors.substring(0,50)}...</small></div>`; });
+        document.getElementById('offbeatList').innerHTML=html;
+        document.querySelectorAll('.offbeat-spot-item').forEach(el=>{ el.addEventListener('click',()=>{ let lat=parseFloat(el.dataset.lat),lng=parseFloat(el.dataset.lng),name=el.dataset.name; let spot=offbeatSpots.find(o=>o.name===name); if(spot){ showOffbeatDetail(name,spot); map.flyTo([lat,lng],12); } }); });
+    }
+    buildOffbeatList();
+    
+    function haversine(lat1,lng1,lat2,lng2){ const R=6371; const dLat=(lat2-lat1)*Math.PI/180, dLng=(lng2-lng1)*Math.PI/180; const a=Math.sin(dLat/2)**2+Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLng/2)**2; return R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a)); }
+    function findNearby(clat,clng,name){
+        let hotelsNear=[], civicNear=[], transNear=[];
+        allMarkers.hotels.forEach(m=>{ let d=haversine(clat,clng,m.getLatLng().lat,m.getLatLng().lng); if(d<=15) hotelsNear.push(`${m.properties.name} (${d.toFixed(1)}km)`); });
+        allMarkers.civic.forEach(m=>{ let d=haversine(clat,clng,m.getLatLng().lat,m.getLatLng().lng); if(d<=15) civicNear.push(`${m.properties.name} (${d.toFixed(1)}km)`); });
+        allMarkers.transport.forEach(m=>{ let d=haversine(clat,clng,m.getLatLng().lat,m.getLatLng().lng); if(d<=15) transNear.push(`${m.properties.name} (${d.toFixed(1)}km)`); });
+        let html=`<div><strong>Nearby ${name}</strong> (15km)</div>`;
+        if(hotelsNear.length) html+=`<div><i class="fas fa-hotel"></i> Hotels: ${hotelsNear.map(h=>`<div class="nearby-item">🏨 ${h}</div>`).join('')}</div>`;
+        if(civicNear.length) html+=`<div><i class="fas fa-hospital"></i> Civic: ${civicNear.map(c=>`<div class="nearby-item">🏥 ${c}</div>`).join('')}</div>`;
+        if(transNear.length) html+=`<div><i class="fas fa-bus"></i> Transport: ${transNear.map(t=>`<div class="nearby-item">🚌 ${t}</div>`).join('')}</div>`;
+        if(!hotelsNear.length && !civicNear.length && !transNear.length) html+=`<div>No facilities within 15km.</div>`;
+        document.getElementById('nearbyContent').innerHTML=html;
+    }
+    
+    let routeControl=null, src=null, dst=null;
+    function updateSel(){ document.getElementById('sourceName').innerHTML=src?src.name:(window.lastClick?.name||"Not set"); document.getElementById('destName').innerHTML=dst?dst.name:(window.lastClick?.name||"Not set"); }
+    document.getElementById('setSourceBtn').onclick=()=>{ if(window.lastClick){ src={...window.lastClick}; updateSel(); if(src && dst) drawRoute(); else document.getElementById('routeInfo').innerHTML="Set both points."; } else alert("Tap a marker or map point first."); };
+    document.getElementById('setDestBtn').onclick=()=>{ if(window.lastClick){ dst={...window.lastClick}; updateSel(); if(src && dst) drawRoute(); else document.getElementById('routeInfo').innerHTML="Set both points."; } else alert("Tap first."); };
+    function drawRoute(){ if(routeControl) map.removeControl(routeControl); routeControl=L.Routing.control({waypoints:[L.latLng(src.lat,src.lng),L.latLng(dst.lat,dst.lng)],routeWhileDragging:false,showAlternatives:false,fitSelectedRoutes:true,lineOptions:{styles:[{color:'#c0392b',weight:4}]},router:L.Routing.osrmv1({serviceUrl:'https://router.project-osrm.org/route/v1',profile:'driving'}),summaryTemplate:'<div>{distance} km, {time} min</div>'}).addTo(map); routeControl.on('routesfound',e=>{ let d=(e.routes[0].summary.totalDistance/1000).toFixed(1), t=Math.round(e.routes[0].summary.totalTime/60); document.getElementById('routeInfo').innerHTML=`✅ ${src.name} → ${dst.name}<br>📏 ${d} km | ⏱️ ${t} min`; }); }
+    document.getElementById('clearRouteBtn').onclick=()=>{ if(routeControl) map.removeControl(routeControl); routeControl=null; document.getElementById('routeInfo').innerHTML="Route cleared."; };
+    document.getElementById('resetSelectionsBtn').onclick=()=>{ src=null; dst=null; if(routeControl) map.removeControl(routeControl); routeControl=null; window.lastClick=null; updateSel(); document.getElementById('nearbyContent').innerHTML='<i class="fas fa-info-circle"></i> Tap a Tourist Spot for nearby facilities.'; document.getElementById('dashboardSpotName').innerHTML='🏔️ Tap a spot'; document.getElementById('attractSpotName').innerHTML='🏔️ Tap tourist spot'; if(touristChart){ touristChart.data.datasets[0].data=[0,0]; touristChart.update(); } };
+    map.on('click',(e)=>{ window.lastClick={lat:e.latlng.lat,lng:e.latlng.lng,name:"Map point"}; updateSel(); });
+    updateSel();
+    if(touristSpots.length){ renderDashboard(touristSpots[0].name); renderAttractiveness(touristSpots[0].name); }
+</script>
+</body>
+</html>
